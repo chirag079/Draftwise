@@ -1,0 +1,9 @@
+streamlit>=1.40
+reportlab
+langgraph
+langchain-core
+langchain-groq
+groq
+langchain-tavily
+python-dotenv
+markdown-it-py
