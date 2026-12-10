@@ -233,9 +233,11 @@ def build_graph(writer_model, reviewer_model, tavily_key=None):
 
     def extract_draft_node(state: State) -> dict:
         draft = _text(state["messages"][-1].content)
+        draft, pii_redacted = redact_pii(draft)
         valid, draft, issues = validate_draft(draft)
         return {
             "draft": draft,
+            "pii_redacted": pii_redacted,
             "guardrail_feedback": "\n".join(issues),
             "output_guardrail_passed": valid,
             "is_approved": False,
@@ -1238,9 +1240,8 @@ if go:
                     elif node == "tools":
                         run["stage"] = "writing_post"
                     elif node == "extract_draft":
-                        safe_draft, pii_found = redact_pii(upd.get("draft", run["draft"]))
-                        run["draft"] = safe_draft
-                        run["pii_redacted"] = pii_found
+                        run["draft"] = upd.get("draft", run["draft"])
+                        run["pii_redacted"] = upd.get("pii_redacted", False)
                         run["guardrail_feedback"] = upd.get("guardrail_feedback", "")
                         run["stage"] = "reviewing"
                     elif node == "reviewer":
