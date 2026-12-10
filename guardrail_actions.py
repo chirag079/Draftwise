@@ -17,7 +17,7 @@ _PATTERNS = {
 
 
 def _luhn_valid(value: str) -> bool:
-    digits = re.sub(r"\\D", "", value)
+    digits = re.sub(r"\D", "", value)
     if not 13 <= len(digits) <= 19:
         return False
     total = 0
@@ -47,7 +47,7 @@ def _matches(value: str) -> list[str]:
             # Avoid labelling SSNs and payment-card numbers as phone numbers.
             candidates = [
                 match.group() for match in matches
-                if 10 <= len(re.sub(r"\\D", "", match.group())) <= 15
+                if 10 <= len(re.sub(r"\D", "", match.group())) <= 15
                 and not _luhn_valid(match.group())
             ]
             if candidates:
