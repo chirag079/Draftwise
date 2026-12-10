@@ -135,15 +135,29 @@ rails:
   input:
     flows:
       - check input for pii
+      - prompt injection protection
+      - topical protection
+      - sensitive content protection
 """
 
-# Drafts use a genuine NeMo output rail. LLMRails.check() selects output rails
+YAML_RESEARCH = YAML_BASE + """
+rails:
+  input:
+    flows:
+      - check input for pii
+      - prompt injection protection
+      - sensitive content protection
+"""
+
+# Drafts use genuine NeMo output rails. LLMRails.check() selects output rails
 # when the checked message has role="assistant".
 YAML_OUTPUT = YAML_BASE + """
 rails:
   output:
     flows:
       - sanitize bot response
+      - block generated prompt injection
+      - block generated wrongdoing
 """
 
 def _build(colang_content: str, yaml_content: str, llm, actions=()) -> LLMRails:
@@ -163,9 +177,9 @@ def build_input_rails(llm) -> LLMRails:
 
 def build_research_rails(llm) -> LLMRails:
     # Retrieved chunks are untrusted: check prompt injection, unsafe content, and PII.
-    return _build(COLANG_RESEARCH, YAML_INPUT, llm, [detect_pii_in_input])
+    return _build(COLANG_RESEARCH, YAML_RESEARCH, llm, [detect_pii_in_input])
 
 
 def build_draft_rails(llm) -> LLMRails:
     # A generated draft is checked as assistant output, before the reviewer sees it.
-    return _build(COLANG_OUTPUT_ACTIONS, YAML_OUTPUT, llm, [redact_pii_in_output])
+    return _build(COLANG_OUTPUT_ACTIONS + COLANG_OUTPUT_SEMANTIC, YAML_OUTPUT, llm, [redact_pii_in_output])
