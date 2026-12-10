@@ -272,15 +272,22 @@ def build_graph(writer_model, reviewer_model, tavily_key=None, openai_api_key=No
         draft = _text(state["messages"][-1].content)
         draft, pii_redacted = redact_pii(draft)
         valid, draft, issues = validate_draft(draft)
-        if valid:
-            if not _run_nemo_check(build_draft_rails, openai_api_key, draft):
-                issues.append("NeMo output rail withheld a draft containing sensitive personal or secret information.")
-                valid = False
+
+        # Always run semantic screening, even when formatting checks already failed.
+        # The draft is passed as an untrusted user payload to NeMo's input rails.
+        nemo_allowed = _run_nemo_check(build_draft_rails, openai_api_key, draft)
+        if not nemo_allowed:
+            issues.append(
+                "NeMo Guardrails withheld this draft because it matched a sensitive-content or instruction-safety rail."
+            )
+            draft = "[Draft withheld by NeMo Guardrails. The content was not sent to the reviewer.]"
+            valid = False
+
         return {
             "draft": draft,
             "pii_redacted": pii_redacted,
-            "guardrail_feedback": "\n".join(issues),
-            "output_guardrail_passed": valid,
+            "guardrail_feedback": "\\n".join(issues),
+            "output_guardrail_passed": valid and nemo_allowed,
             "is_approved": False,
         }
 
