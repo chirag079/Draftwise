@@ -7,3 +7,4 @@ groq
 langchain-tavily
 python-dotenv
 markdown-it-py
+openai>=1.68.0
