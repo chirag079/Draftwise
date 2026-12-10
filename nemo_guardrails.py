@@ -1,9 +1,8 @@
 """NeMo Guardrails configuration for Draftwise.
 
 The Colang intent rails follow the webinar's define-user / define-bot / define-flow
-format. Deterministic PII screening is a systematic input rail. Drafts and retrieved
-web content are passed through input rails as untrusted payloads before reuse by
-the Groq writer/reviewer. This keeps the existing Groq pipeline unchanged.
+format. Deterministic PII screening runs as a systematic input rail and a systematic
+output rail. Retrieved web content is checked before reuse by the Groq writer. This keeps the existing Groq pipeline unchanged.
 """
 from nemoguardrails import LLMRails, RailsConfig
 
