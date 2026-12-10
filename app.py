@@ -17,6 +17,7 @@ import random
 import re
 import os
 from datetime import date
+from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, TypedDict
 from xml.sax.saxutils import escape as xml_escape
 
@@ -53,6 +54,7 @@ TAVILY_API_KEY = get_config_value("TAVILY_API_KEY")
 OPENAI_API_KEY = get_config_value("OPENAI_API_KEY")
 OPENAI_GUARDRAIL_MODEL = get_config_value("OPENAI_GUARDRAIL_MODEL") or "gpt-4.1-mini"
 _NEMO_RAILS_CACHE = {}
+_NEMO_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix='nemo-guardrail')
 
 st.set_page_config(
     page_title="Draftwise · LinkedIn post studio",
@@ -192,7 +194,7 @@ def _run_nemo_check(builder, api_key: str, text: str) -> bool:
         rails = builder(llm)
         _NEMO_RAILS_CACHE[cache_key] = rails
 
-    result = rails.generate(messages=[{"role": "user", "content": text}])
+    result = _NEMO_EXECUTOR.submit(rails.generate, messages=[{"role": "user", "content": text}]).result(timeout=120)
     content = result.get("content", "") if isinstance(result, dict) else str(result)
     return content.strip() == "ALLOW"
 
