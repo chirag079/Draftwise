@@ -7,7 +7,7 @@ Needs: streamlit>=1.40, reportlab, langgraph, langchain-core, langchain-groq,
        langchain-tavily, python-dotenv, markdown-it-py
        pip install -U streamlit reportlab langgraph langchain-core langchain-groq langchain-tavily python-dotenv markdown-it-py
 
-Both the writer and reviewer use Groq. No OpenAI provider is configured.
+Groq powers writing and review; OpenAI runs independent security guardrails.
 """
 
 import html
@@ -1198,6 +1198,14 @@ if not keys_ready:
     st.markdown(
         h('<div class="alert"><b>Groq API keys not found.</b> '
           'Add comma-separated keys to <code>GROQ_API_KEYS</code> in your local <code>.env</code> file or Streamlit Secrets.</div>'),
+        unsafe_allow_html=True,
+    )
+
+if not guardrails_ready:
+    st.markdown(
+        h('<div class="alert"><b>OpenAI guardrail key not found.</b> '
+          'Add <code>OPENAI_API_KEY</code> to your local <code>.env</code> file or Streamlit Secrets. '
+          'Generation stays disabled until the independent security checks can run.</div>'),
         unsafe_allow_html=True,
     )
 
