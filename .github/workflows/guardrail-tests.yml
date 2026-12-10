@@ -28,7 +28,7 @@ jobs:
 
       - name: Compile Python modules
         run: |
-          python -m compileall -q app.py nemo_guardrails.py guardrail_actions.py guardrails.py tests scripts
+          python -m compileall -q app.py openai_guardrails.py guardrails.py tests
 
       - name: Run deterministic guardrail tests
         run: python -m unittest discover -s tests -v
