@@ -8,8 +8,3 @@ langchain-tavily
 python-dotenv
 markdown-it-py
 openai>=1.68.0
-
-# NeMo Guardrails version used by the Colang 1.0 implementation.
-nemoguardrails==0.25.0
-fastembed>=0.9.1
-langchain-openai>=1.8.8
