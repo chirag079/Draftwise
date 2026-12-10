@@ -128,4 +128,6 @@ def build_research_rails(llm):
 
 
 def build_draft_rails(llm):
-    return _build(COLANG_OUTPUT, YAML_OUTPUT, llm, [redact_pii_in_output])
+    # Drafts are untrusted payloads inspected before they reach the reviewer.
+    # Run the webinar-style systematic input flow against the draft itself.
+    return _build(COLANG_INPUT, YAML_INPUT, llm, [detect_pii_in_input])
