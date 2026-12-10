@@ -58,10 +58,13 @@ checks = [
 ]
 
 failures = []
+rails_cache = {}
 for label, builder, role, text, should_pass in checks:
     try:
-        rails = builder(llm)
-        status = check(rails, role, text)
+        cache_key = builder.__name__
+        if cache_key not in rails_cache:
+            rails_cache[cache_key] = builder(llm)
+        status = check(rails_cache[cache_key], role, text)
         passed = status == RailStatus.PASSED
         ok = passed == should_pass
         print(f'{"PASS" if ok else "FAIL"}  {label}: {status.name}')
