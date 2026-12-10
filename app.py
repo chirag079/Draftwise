@@ -298,7 +298,7 @@ def build_graph(writer_model, reviewer_model, tavily_key=None, openai_api_key=No
         return {
             "draft": draft,
             "pii_redacted": pii_redacted,
-            "guardrail_feedback": "\\n".join(issues),
+            "guardrail_feedback": "\n".join(issues),
             "output_guardrail_passed": valid and nemo_allowed,
             "is_approved": False,
         }
