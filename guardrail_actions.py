@@ -6,12 +6,12 @@ from nemoguardrails.actions import action
 
 # Keep deterministic checks as a second layer alongside NeMo's semantic Colang rails.
 _PATTERNS = {
-    "email": re.compile(r"(?<![\\w.+-])[\\w.+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+", re.I),
-    "phone": re.compile(r"(?<!\\w)(?:\\+?\\d[\\d .()/-]{7,}\\d)(?!\\w)"),
-    "ssn": re.compile(r"(?<!\\d)\\d{3}-\\d{2}-\\d{4}(?!\\d)"),
-    "credit_card": re.compile(r"(?<!\\d)(?:\\d[ -]?){13,19}(?!\\d)"),
-    "openai_key": re.compile(r"\\bsk-(?:proj-)?[A-Za-z0-9_-]{16,}\\b", re.I),
-    "groq_key": re.compile(r"\\bgsk_[A-Za-z0-9_-]{16,}\\b", re.I),
+    "email": re.compile(r"(?<![\w.+-])[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", re.I),
+    "phone": re.compile(r"(?<!\w)(?:\+?\d[\d .()/-]{7,}\d)(?!\w)"),
+    "ssn": re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)"),
+    "credit_card": re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)"),
+    "openai_key": re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{16,}\b", re.I),
+    "groq_key": re.compile(r"\bgsk_[A-Za-z0-9_-]{16,}\b", re.I),
     "private_key": re.compile(r"-----BEGIN(?: [A-Z0-9]+)? PRIVATE KEY-----"),
 }
 
