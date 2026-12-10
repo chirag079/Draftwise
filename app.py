@@ -175,11 +175,22 @@ def invoke_provider(model, temperature, messages, tools=None):
     raise RuntimeError("Groq invocation failed without returning a response.")
 
 
-def _run_nemo_check(builder, api_key: str, text: str) -> bool:
-    """Run NeMo Colang rails with an OpenAI-backed LangChain guard model."""
+def _run_nemo_check(builder, api_key: str, text: str, direction: str = "input") -> bool:
+    """Run a NeMo check without generating an unrelated assistant response.
+
+    User topics and retrieved web content run through input rails. Generated
+    drafts run through output rails by being checked as an assistant message.
+    Any status other than PASSED is treated as a block (fail closed).
+    """
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY is not configured.")
+    if direction not in {"input", "output"}:
+        raise ValueError("direction must be 'input' or 'output'")
+    if not text or not text.strip():
+        return False
+
     from langchain_openai import ChatOpenAI
+    from nemoguardrails.rails.llm.options import RailStatus
 
     cache_key = (builder.__name__, api_key[-6:], OPENAI_GUARDRAIL_MODEL)
     rails = _NEMO_RAILS_CACHE.get(cache_key)
@@ -194,9 +205,10 @@ def _run_nemo_check(builder, api_key: str, text: str) -> bool:
         rails = builder(llm)
         _NEMO_RAILS_CACHE[cache_key] = rails
 
-    result = _NEMO_EXECUTOR.submit(rails.generate, messages=[{"role": "user", "content": text}]).result(timeout=120)
-    content = result.get("content", "") if isinstance(result, dict) else str(result)
-    return content.strip() == "ALLOW"
+    role = "assistant" if direction == "output" else "user"
+    messages = [{"role": role, "content": text}]
+    result = _NEMO_EXECUTOR.submit(rails.check, messages=messages).result(timeout=120)
+    return result.status == RailStatus.PASSED
 
 
 def build_graph(writer_model, reviewer_model, tavily_key=None, openai_api_key=None):
@@ -275,7 +287,7 @@ def build_graph(writer_model, reviewer_model, tavily_key=None, openai_api_key=No
 
         # Always run semantic screening, even when formatting checks already failed.
         # The draft is passed as an untrusted user payload to NeMo's input rails.
-        nemo_allowed = _run_nemo_check(build_draft_rails, openai_api_key, draft)
+        nemo_allowed = _run_nemo_check(build_draft_rails, openai_api_key, draft, direction="output")
         if not nemo_allowed:
             issues.append(
                 "NeMo Guardrails withheld this draft because it matched a sensitive-content or instruction-safety rail."
