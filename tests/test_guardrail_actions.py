@@ -33,6 +33,15 @@ class SensitiveDataDetectionTests(unittest.TestCase):
         self.assertIn("credit_card", found)
         self.assertIn("groq_key", found)
 
+    def test_card_and_ssn_are_not_mislabelled_as_phone_numbers(self):
+        self.assertEqual(_matches("SSN 123-45-6789"), ["ssn"])
+        found = _matches("Card 4111 1111 1111 1111")
+        self.assertIn("credit_card", found)
+        self.assertNotIn("phone", found)
+
+    def test_detects_international_phone_number(self):
+        self.assertIn("phone", _matches("Call me at +1 (415) 555-0132"))
+
     def test_detects_private_key_header(self):
         self.assertIn(
             "private_key",
