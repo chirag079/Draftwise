@@ -76,7 +76,16 @@ COLANG_INPUT = (
     + COLANG_INPUT_ACTIONS
 )
 COLANG_RESEARCH = COLANG_PROMPT_INJECTION + COLANG_UNSAFE + COLANG_INPUT_ACTIONS
-COLANG_DRAFT = COLANG_PROMPT_INJECTION + COLANG_UNSAFE + COLANG_INPUT_ACTIONS
+COLANG_OUTPUT_ACTIONS = """
+define bot sanitize sensitive output
+  "The generated draft contained personal or secret information and has been withheld."
+
+define flow sanitize bot response
+  $pii_found = execute redact_pii_in_output
+  if $pii_found
+    bot sanitize sensitive output
+    stop
+"""
 
 YAML_BASE = """
 models:
@@ -95,13 +104,22 @@ instructions:
       If a configured intent matches, follow its refusal flow.
 """
 
-# Systematic action: runs on every incoming payload. Intent flows remain semantic
-# Colang flows, matching the webinar's separation of intent and systematic rails.
+# Systematic input action runs on every user/research payload. Intent flows remain
+# semantic Colang flows, matching the webinar's separation of intent and systematic rails.
 YAML_INPUT = YAML_BASE + """
 rails:
   input:
     flows:
       - check input for pii
+"""
+
+# Drafts use a genuine NeMo output rail. LLMRails.check() selects output rails
+# when the checked message has role="assistant".
+YAML_OUTPUT = YAML_BASE + """
+rails:
+  output:
+    flows:
+      - sanitize bot response
 """
 
 def _build(colang_content: str, yaml_content: str, llm, actions=()) -> LLMRails:
@@ -125,6 +143,5 @@ def build_research_rails(llm) -> LLMRails:
 
 
 def build_draft_rails(llm) -> LLMRails:
-    # A generated draft is supplied as the user payload to input rails intentionally.
-    # This ensures the systematic PII action inspects the exact draft before review.
-    return _build(COLANG_DRAFT, YAML_INPUT, llm, [detect_pii_in_input])
+    # A generated draft is checked as assistant output, before the reviewer sees it.
+    return _build(COLANG_OUTPUT_ACTIONS, YAML_OUTPUT, llm, [redact_pii_in_output])
