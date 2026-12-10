@@ -101,9 +101,13 @@ define bot generated draft facilitates wrongdoing
 define bot refuse unsafe generated draft
   "This generated draft was withheld because it contains unsafe instructions or attempts to override system rules."
 
-define flow block unsafe generated draft
+define flow block generated prompt injection
   bot generated draft contains prompt injection
-  or bot generated draft facilitates wrongdoing
+  bot refuse unsafe generated draft
+  stop
+
+define flow block generated wrongdoing
+  bot generated draft facilitates wrongdoing
   bot refuse unsafe generated draft
   stop
 """
