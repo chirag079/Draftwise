@@ -16,11 +16,45 @@ _PATTERNS = {
 }
 
 
+def _luhn_valid(value: str) -> bool:
+    digits = re.sub(r"\\D", "", value)
+    if not 13 <= len(digits) <= 19:
+        return False
+    total = 0
+    parity = len(digits) % 2
+    for index, char in enumerate(digits):
+        number = int(char)
+        if index % 2 == parity:
+            number *= 2
+            if number > 9:
+                number -= 9
+        total += number
+    return total % 10 == 0
+
+
 def _matches(value: str) -> list[str]:
     """Return sensitive-data categories found in text, never the matched values."""
     value = str(value or "")
-    return [name for name, pattern in _PATTERNS.items() if pattern.search(value)]
-
+    found = []
+    for name, pattern in _PATTERNS.items():
+        matches = list(pattern.finditer(value))
+        if not matches:
+            continue
+        if name == "credit_card":
+            if any(_luhn_valid(match.group()) for match in matches):
+                found.append(name)
+        elif name == "phone":
+            # Avoid labelling SSNs and payment-card numbers as phone numbers.
+            candidates = [
+                match.group() for match in matches
+                if 10 <= len(re.sub(r"\\D", "", match.group())) <= 15
+                and not _luhn_valid(match.group())
+            ]
+            if candidates:
+                found.append(name)
+        else:
+            found.append(name)
+    return found
 
 def _context_text(context: Optional[dict], *keys: str) -> str:
     if not isinstance(context, dict):
