@@ -7,7 +7,7 @@ Needs: streamlit>=1.40, reportlab, langgraph, langchain-core, langchain-groq,
        langchain-tavily, python-dotenv, markdown-it-py
        pip install -U streamlit reportlab langgraph langchain-core langchain-groq langchain-tavily python-dotenv markdown-it-py
 
-Groq powers writing and review; NeMo Guardrails uses OpenAI for semantic rail classification.
+Groq powers writing and review; OpenAI runs independent security guardrails.
 """
 
 import html
@@ -17,7 +17,6 @@ import random
 import re
 import os
 from datetime import date
-from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, TypedDict
 from xml.sax.saxutils import escape as xml_escape
 
@@ -27,7 +26,7 @@ from markdown_it import MarkdownIt
 from dotenv import load_dotenv
 from groq import RateLimitError
 from guardrails import validate_topic, sanitize_research, validate_draft, redact_pii, parse_verdict
-from nemo_guardrails import build_input_rails, build_research_rails, build_draft_rails
+from openai_guardrails import inspect_text, GuardrailError
 
 load_dotenv()
 
@@ -53,8 +52,6 @@ GROQ_API_KEYS = list(dict.fromkeys(
 TAVILY_API_KEY = get_config_value("TAVILY_API_KEY")
 OPENAI_API_KEY = get_config_value("OPENAI_API_KEY")
 OPENAI_GUARDRAIL_MODEL = get_config_value("OPENAI_GUARDRAIL_MODEL") or "gpt-4.1-mini"
-_NEMO_RAILS_CACHE = {}
-_NEMO_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix='nemo-guardrail')
 
 st.set_page_config(
     page_title="Draftwise · LinkedIn post studio",
@@ -175,42 +172,6 @@ def invoke_provider(model, temperature, messages, tools=None):
     raise RuntimeError("Groq invocation failed without returning a response.")
 
 
-def _run_nemo_check(builder, api_key: str, text: str, direction: str = "input") -> bool:
-    """Run a NeMo check without generating an unrelated assistant response.
-
-    User topics and retrieved web content run through input rails. Generated
-    drafts run through output rails by being checked as an assistant message.
-    Any status other than PASSED is treated as a block (fail closed).
-    """
-    if not api_key:
-        raise RuntimeError("OPENAI_API_KEY is not configured.")
-    if direction not in {"input", "output"}:
-        raise ValueError("direction must be 'input' or 'output'")
-    if not text or not text.strip():
-        return False
-
-    from langchain_openai import ChatOpenAI
-    from nemoguardrails.rails.llm.options import RailStatus
-
-    cache_key = (builder.__name__, api_key[-6:], OPENAI_GUARDRAIL_MODEL)
-    rails = _NEMO_RAILS_CACHE.get(cache_key)
-    if rails is None:
-        llm = ChatOpenAI(
-            model=OPENAI_GUARDRAIL_MODEL,
-            api_key=api_key,
-            temperature=0,
-            timeout=45,
-            max_retries=1,
-        )
-        rails = builder(llm)
-        _NEMO_RAILS_CACHE[cache_key] = rails
-
-    role = "assistant" if direction == "output" else "user"
-    messages = [{"role": role, "content": text}]
-    result = _NEMO_EXECUTOR.submit(rails.check, messages=messages).result(timeout=120)
-    return result.status == RailStatus.PASSED
-
-
 def build_graph(writer_model, reviewer_model, tavily_key=None, openai_api_key=None):
     from langchain_core.messages import HumanMessage, ToolMessage
     from langgraph.graph import END, START, StateGraph
@@ -248,7 +209,7 @@ def build_graph(writer_model, reviewer_model, tavily_key=None, openai_api_key=No
             for message in msgs[last_human:]:
                 if isinstance(message, ToolMessage):
                     message = ToolMessage(
-                        content=(sanitize_research(_text(message.content)) if _run_nemo_check(build_research_rails, openai_api_key, _text(message.content)) else "[Research withheld: NeMo input rails detected untrusted instructions.]"),
+                        content=(sanitize_research(_text(message.content)) if inspect_text(api_key=openai_api_key, model=OPENAI_GUARDRAIL_MODEL, stage="research", text=_text(message.content), topic=state["topic"])["safe"] else "[Research withheld: OpenAI security guardrail detected untrusted instructions.]"),
                         tool_call_id=message.tool_call_id,
                         name=getattr(message, "name", None),
                     )
@@ -284,22 +245,16 @@ def build_graph(writer_model, reviewer_model, tavily_key=None, openai_api_key=No
         draft = _text(state["messages"][-1].content)
         draft, pii_redacted = redact_pii(draft)
         valid, draft, issues = validate_draft(draft)
-
-        # Always run semantic screening, even when formatting checks already failed.
-        # The draft is checked as an assistant message against NeMo's output rails.
-        nemo_allowed = _run_nemo_check(build_draft_rails, openai_api_key, draft, direction="output")
-        if not nemo_allowed:
-            issues.append(
-                "NeMo Guardrails withheld this draft because it matched a sensitive-content or instruction-safety rail."
-            )
-            draft = "[Draft withheld by NeMo Guardrails. The content was not sent to the reviewer.]"
-            valid = False
-
+        if valid:
+            decision = inspect_text(api_key=openai_api_key, model=OPENAI_GUARDRAIL_MODEL, stage="output", text=draft, topic=state["topic"])
+            if not decision["safe"]:
+                issues.append(f"OpenAI output guardrail blocked this draft ({decision['category']}): {decision['reason']}")
+                valid = False
         return {
             "draft": draft,
             "pii_redacted": pii_redacted,
             "guardrail_feedback": "\n".join(issues),
-            "output_guardrail_passed": valid and nemo_allowed,
+            "output_guardrail_passed": valid,
             "is_approved": False,
         }
 
@@ -1279,12 +1234,12 @@ if go:
             st.error(safe_topic)
             st.stop()
         try:
-            input_allowed = _run_nemo_check(build_input_rails, OPENAI_API_KEY, safe_topic)
-        except Exception as exc:
-            st.error(f"NeMo input rail failed; generation stopped ({type(exc).__name__}).")
+            input_decision = inspect_text(api_key=OPENAI_API_KEY, model=OPENAI_GUARDRAIL_MODEL, stage="input", text=safe_topic)
+        except GuardrailError as exc:
+            st.error(str(exc))
             st.stop()
-        if not input_allowed:
-            st.error("🛡️ Draftwise's NeMo input rails blocked this topic.")
+        if not input_decision["safe"]:
+            st.error("🛡️ Draftwise blocked this topic: " + input_decision["reason"])
             st.stop()
         run = new_run(safe_topic, tone, max_attempts(), research_on())
         run.update(stage="writing", fresh=True)
