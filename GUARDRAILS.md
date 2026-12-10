@@ -1,29 +1,22 @@
 # Draftwise guardrails
 
+Draftwise uses a layered guardrail pipeline without NeMo Guardrails.
+
 ## Request lifecycle
 
-1. **Deterministic topic validation** normalizes input, enforces size limits, and rejects known instruction-override patterns.
-2. **NeMo input rails** run before Groq generation. Colang 1.0 intent flows classify prompt injection, unrelated requests, and unsafe assistance. A systematic Python action checks PII and secrets on every input.
-3. **Research screening** treats Tavily results as untrusted data. Retrieved text is checked by input rails before it is wrapped as reference-only content and sent back to the writer.
-4. **Groq writer** generates the post. Topic, retrieved research, and reviewer feedback are explicitly treated as untrusted data in the writer prompt.
-5. **Deterministic draft validation** normalizes content, checks length/paragraph/hashtag/reviewer-metadata rules, and redacts common PII patterns.
-6. **NeMo output rails** inspect the actual assistant draft using `LLMRails.check()` with an assistant-role message. A systematic action checks sensitive data; Colang output flows screen unsafe generated content and instruction-injection text.
-7. **Groq reviewer** only receives a draft after output checks pass. Malformed reviewer verdicts fail closed.
-
-## NeMo structure
-
-The implementation follows the webinar's three-part Colang structure:
-
-- `define user` / `define bot` intents with representative utterances
-- `define flow` rules that refuse and stop
-- YAML `rails.input.flows` and `rails.output.flows` for systematic actions
-- Python `@action(is_system_action=True)` functions registered on each `LLMRails` instance
-
-Input and research payloads are checked as user messages. Generated drafts are checked as assistant messages, so NeMo executes genuine output rails rather than pretending an output check is an input check.
+1. **Deterministic input validation** normalizes the topic, enforces size limits, and rejects known instruction-override patterns.
+2. **OpenAI input classification** checks the topic for prompt injection, jailbreaks, unsafe requests, and unrelated content using a strict JSON schema.
+3. **Research screening** treats Tavily results as untrusted reference material and classifies retrieved content before it is passed back to the Groq writer.
+4. **Groq writer and reviewer** retain their existing roles. The writer is instructed to treat topics, research, and reviewer feedback as untrusted data.
+5. **Deterministic output validation** checks draft length, formatting, metadata, and instruction-override patterns, and redacts common PII/secrets.
+6. **OpenAI output classification** checks drafts that pass deterministic validation. A failed or unavailable security check prevents the reviewer from seeing the draft.
+7. **Reviewer approval** is parsed strictly; malformed responses fail closed.
 
 ## Fail-closed behavior
 
-Only `RailStatus.PASSED` is accepted. `BLOCKED`, `MODIFIED`, unexpected statuses, timeouts, and provider/configuration errors do not permit generation to continue. A blocked draft is replaced with a withholding notice and is never sent to the reviewer.
+The OpenAI classifier uses structured JSON output with a strict schema. Missing credentials, provider errors, malformed JSON, or invalid schema raise `GuardrailError`; the generation pipeline stops rather than treating an unavailable check as approval.
+
+Deterministic validation remains independent of the model classifier. It provides fast checks for input size, known injection phrases, output formatting, and common PII patterns.
 
 ## Configuration
 
@@ -40,16 +33,16 @@ Never commit `.env` or print secrets in logs. Use Streamlit Secrets in deploymen
 
 ## Verification
 
-Unit tests (no API calls):
+Run deterministic tests (no API calls):
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-Live NeMo smoke checks (uses the configured OpenAI guard model):
+Run the application:
 
 ```bash
-python scripts/smoke_nemo_guardrails.py
+streamlit run app.py
 ```
 
-The live smoke script checks safe and blocked examples across topic input, retrieved research, and generated-draft output. Semantic LLM classification is probabilistic; these tests are regression checks, not proof that every adversarial input will be detected. Keep deterministic checks and human review in the pipeline.
+The semantic classifier is a defense-in-depth control, not a guarantee against every adversarial input. Keep deterministic checks and human review in the pipeline.
