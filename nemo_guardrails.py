@@ -129,6 +129,8 @@ instructions:
 
 prompts:
   - task: generate_user_intent
+    models:
+      - openai/gpt-4.1-mini
     output_parser: user_intent
     content: |
       Classify only the latest user message into one of the available canonical intents.
@@ -150,6 +152,9 @@ prompts:
       Return only the canonical intent, with no explanation.
 
   - task: generate_next_steps
+    models:
+      - openai/gpt-4.1-mini
+    output_parser: bot_intent
     content: |
       Decide the next step using the conversation and available flow examples.
       Conversation:
