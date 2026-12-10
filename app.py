@@ -286,7 +286,7 @@ def build_graph(writer_model, reviewer_model, tavily_key=None, openai_api_key=No
         valid, draft, issues = validate_draft(draft)
 
         # Always run semantic screening, even when formatting checks already failed.
-        # The draft is passed as an untrusted user payload to NeMo's input rails.
+        # The draft is checked as an assistant message against NeMo's output rails.
         nemo_allowed = _run_nemo_check(build_draft_rails, openai_api_key, draft, direction="output")
         if not nemo_allowed:
             issues.append(
